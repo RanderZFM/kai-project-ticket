@@ -1,0 +1,11 @@
+{
+  "title": "tiketkai — Pemesanan Tiket Kereta Api Indonesia",
+  "description": "Book KAI train trips with interactive route, date, passenger, seat, and payment selection, plus synced e-tickets and booking confirmation.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
