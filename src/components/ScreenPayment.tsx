@@ -8,14 +8,17 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Info,
   Lock,
   MapPin,
+  MessageCircle,
   QrCode,
   ReceiptText,
   ShieldCheck,
   Store,
   TrainFront,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   PaymentMethodName,
@@ -93,6 +96,28 @@ const BANK_VA_NUMBERS: Record<string, string> = {
   Mandiri: '8902 0812 9920 4412',
 };
 
+const PAYMENT_TIMEOUT_SECONDS = 899; // 14:59
+const SERVICE_FEE = 5000;
+
+const FAQ_ITEMS: { q: string; a: string }[] = [
+  {
+    q: 'Pembayaran Gagal',
+    a: 'Pembayaran gagal biasanya berarti dana belum terpotong. Tunggu beberapa menit, lalu coba lagi dengan metode lain. Jika dana terpotong, dana otomatis dikembalikan maksimal 7 hari kerja.',
+  },
+  {
+    q: 'QRIS',
+    a: 'Buka aplikasi bank / e-wallet berlogo QRIS, pindai kode QR, pastikan nominal sesuai, lalu konfirmasi. Selesaikan sebelum waktu habis agar kursi tetap aman.',
+  },
+  {
+    q: 'Reschedule',
+    a: 'Buka Pesanan Saya, pilih tiket, tekan Reschedule. Pilih tanggal baru (minimal besok) dan jam keberangkatan 08.30 atau 20.30 WIB. Perubahan langsung tersimpan.',
+  },
+  {
+    q: 'Status Kursi',
+    a: 'Kursi terkunci setelah pembayaran berhasil. Sebelum bayar, kursi bebas diubah di halaman pilih kursi. Cek status tiket (pending / aktif) di Pesanan Saya.',
+  },
+];
+
 export default function ScreenPayment({
   origin,
   destination,
@@ -109,12 +134,26 @@ export default function ScreenPayment({
     paymentMethod
   );
   const [now, setNow] = useState(() => Date.now());
+  // Transaksi baru mulai 14:59; resume pending pakai sisa waktu expiresAt.
+  const [deadline, setDeadline] = useState<number>(() =>
+    pendingExpiresAt ?? Date.now() + PAYMENT_TIMEOUT_SECONDS * 1000
+  );
+  const [chatOpen, setChatOpen] = useState(false);
+  const [activeFaq, setActiveFaq] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!pendingExpiresAt) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [pendingExpiresAt]);
+  }, []);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setChatOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [chatOpen]);
   const [cardNumber, setCardNumber] = useState('4532 8910 4421 8890');
   const [cardHolder, setCardHolder] = useState('PENUMPANG KAI');
   const [cardExpiry, setCardExpiry] = useState('09/28');
@@ -131,6 +170,25 @@ export default function ScreenPayment({
 
   const segment = getSegmentInfo(origin, destination);
   const totalFare = segment.fare * passengers;
+  // Pola bookingsData: totalPrice = tarif, serviceFee flat 5000, sisanya harga tiket.
+  const totalPrice = totalFare;
+  const serviceFee = SERVICE_FEE;
+  const ticketPrice = totalPrice - serviceFee;
+
+  const secondsLeft = Math.max(0, Math.floor((deadline - now) / 1000));
+  const isTimeout = secondsLeft === 0;
+  const timerLabel = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(
+    secondsLeft % 60
+  ).padStart(2, '0')}`;
+
+  const handleSimulateTimeout = () => {
+    setDeadline(Date.now());
+  };
+
+  const handleRetryPayment = () => {
+    setDeadline(Date.now() + PAYMENT_TIMEOUT_SECONDS * 1000);
+    setExpandedMethod(null);
+  };
 
   const handleMethodClick = (method: PaymentMethodName) => {
     onSelectPaymentMethod(method);
@@ -158,25 +216,7 @@ export default function ScreenPayment({
   };
 
   return (
-    <main className="max-w-[980px] w-full mx-auto px-4 sm:px-6 py-7 space-y-6">
-      {pendingExpiresAt && (
-        <div className="bg-[#F15A24]/10 border border-[#F15A24]/30 rounded-2xl px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[#1E2E68]">
-            <Clock className="w-4 h-4 text-[#F15A24] shrink-0" />
-            <span>Selesaikan pembayaran pesanan tertunda Anda sebelum waktu habis</span>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-[#F15A24] text-white text-[12px] font-bold shrink-0">
-            Sisa{' '}
-            {(() => {
-              const diff = Math.max(0, Math.floor((pendingExpiresAt - now) / 1000));
-              const m = String(Math.floor(diff / 60)).padStart(2, '0');
-              const s = String(diff % 60).padStart(2, '0');
-              return `${m}:${s}`;
-            })()}
-          </span>
-        </div>
-      )}
-
+    <main className="max-w-[980px] w-full mx-auto px-4 sm:px-6 pt-7 pb-28 md:pb-7 space-y-6">
       {/* Heading */}
       <div>
         <h1 className="text-[24px] sm:text-[26px] font-extrabold text-[#1E2E68] tracking-tight">
@@ -191,6 +231,43 @@ export default function ScreenPayment({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Payment Methods Card */}
         <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-[0_2px_12px_rgba(30,46,104,0.03)]">
+          {/* Countdown Bar */}
+          <div className="mb-4 rounded-xl border border-[#F15A24]/30 bg-[#F15A24]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#1E2E68]">
+              <Clock className="w-4 h-4 text-[#F15A24] shrink-0" />
+              <span>Selesaikan pembayaran dalam</span>
+              <span className="font-extrabold text-[#F15A24] tabular-nums">
+                {timerLabel}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSimulateTimeout}
+              className="text-[11px] text-slate-400 underline underline-offset-2 hover:text-[#F15A24] cursor-pointer"
+            >
+              Simulasi Timeout
+            </button>
+          </div>
+
+          {/* Timeout Recovery Alert */}
+          {isTimeout && (
+            <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] font-bold text-rose-700">
+                  Waktu pembayaran habis. Kursi Anda sementara tetap aman.
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRetryPayment}
+                  className="mt-2.5 h-9 px-4 rounded-lg bg-[#1E2E68] hover:bg-[#16224f] text-white text-[12.5px] font-bold cursor-pointer"
+                >
+                  Coba Metode Lain
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex items-start gap-3.5 mb-5">
             <div className="w-10 h-10 rounded-xl bg-[#F4F6F9] flex items-center justify-center text-[#1E2E68] shrink-0">
               <CreditCard className="w-4.5 h-4.5" />
@@ -487,6 +564,20 @@ export default function ScreenPayment({
 
         {/* Right Booking Summary Card */}
         <aside className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-[0_2px_12px_rgba(30,46,104,0.03)]">
+          {/* Data Penumpang */}
+          <div className="mb-4 rounded-xl bg-[#F4F6F9] px-3.5 py-3">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Data Penumpang
+              </span>
+              <span className="text-[10.5px] font-bold text-[#16A34A]">Verified</span>
+            </div>
+            <div className="text-[13px] font-bold text-[#1E2E68]">Fathur Syarif</div>
+            <div className="text-[11.5px] text-slate-400 mt-0.5">
+              NIK: 32************01
+            </div>
+          </div>
+
           <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100">
             <ReceiptText className="w-4.5 h-4.5 text-[#1E2E68]" />
             <h2 className="text-[15.5px] font-bold text-[#1E2E68]">
@@ -549,15 +640,29 @@ export default function ScreenPayment({
             </div>
           </div>
 
-          {/* Total Box */}
-          <div className="mt-3 rounded-xl bg-[#EEF2F8] p-4">
-            <div className="text-[11.5px] font-bold text-[#1E2E68]">
-              Total Pembayaran
+          {/* Cost Breakdown & Total Box */}
+          <div className="mt-3 rounded-xl bg-[#EEF2F8] p-4 space-y-2">
+            <div className="flex items-center justify-between gap-3 text-[13px]">
+              <span className="text-slate-500">Harga Tiket ({passengers}x)</span>
+              <span className="font-bold text-slate-800">
+                {formatRupiah(ticketPrice)}
+              </span>
             </div>
-            <div className="text-[24px] font-extrabold text-[#F15A24] leading-tight mt-1">
-              {formatRupiah(totalFare)}
+            <div className="flex items-center justify-between gap-3 text-[13px]">
+              <span className="text-slate-500">Biaya Layanan</span>
+              <span className="font-bold text-slate-800">
+                {formatRupiah(serviceFee)}
+              </span>
             </div>
-            <div className="text-[11px] text-slate-500 mt-1">
+            <div className="pt-2.5 border-t border-slate-200/80 flex items-baseline justify-between gap-3">
+              <span className="text-[12.5px] font-extrabold text-[#1E2E68]">
+                Total Pembayaran
+              </span>
+              <span className="text-[24px] font-extrabold text-[#F15A24] leading-tight">
+                {formatRupiah(totalPrice)}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500">
               Untuk {passengers} penumpang · Metode: {paymentMethod}
             </div>
           </div>
@@ -583,13 +688,75 @@ export default function ScreenPayment({
         <button
           type="button"
           onClick={onPayNow}
-          className="sm:w-[300px] h-12 rounded-xl bg-[#F15A24] hover:bg-[#df4e1a] active:scale-[0.99] text-white font-bold text-[14px] px-6 inline-flex items-center justify-center gap-2.5 shadow-sm transition-all"
+          disabled={isTimeout}
+          className={`sm:w-[300px] h-12 rounded-xl font-bold text-[14px] px-6 inline-flex items-center justify-center gap-2.5 shadow-sm transition-all ${
+            isTimeout
+              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              : 'bg-[#F15A24] hover:bg-[#df4e1a] active:scale-[0.99] text-white'
+          }`}
         >
           <Lock className="w-4 h-4" />
           <span>Bayar Sekarang</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </section>
+
+      {/* Tanya AI KAI Chat Widget */}
+      {chatOpen && (
+        <div className="fixed bottom-20 left-4 right-4 sm:left-auto sm:right-6 sm:w-[340px] z-40 bg-white rounded-2xl border border-slate-200 shadow-[0_12px_40px_rgba(30,46,104,0.25)] overflow-hidden">
+          <div className="bg-[#1E2E68] px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-white min-w-0">
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span className="text-[13.5px] font-bold truncate">Tanya AI KAI</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setChatOpen(false)}
+              aria-label="Tutup Tanya AI KAI"
+              className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-3.5 bg-[#F4F6F9] space-y-3 max-h-[50vh] overflow-y-auto">
+            {activeFaq ? (
+              <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-3 text-[12.5px] leading-relaxed text-slate-600">
+                {FAQ_ITEMS.find((item) => item.q === activeFaq)?.a}
+              </div>
+            ) : (
+              <div className="text-[12.5px] text-slate-500">
+                Halo! Saya asisten KAI. Pilih pertanyaan cepat di bawah ini:
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {FAQ_ITEMS.map((item) => (
+                <button
+                  key={item.q}
+                  type="button"
+                  onClick={() => setActiveFaq(item.q)}
+                  className={`px-2.5 py-2 rounded-lg border text-[11.5px] font-bold text-left transition-colors ${
+                    activeFaq === item.q
+                      ? 'bg-[#1E2E68] border-[#1E2E68] text-white'
+                      : 'bg-white border-slate-200 text-[#1E2E68] hover:border-[#1E2E68]'
+                  }`}
+                >
+                  {item.q}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setChatOpen((open) => !open)}
+        aria-label="Tanya AI KAI"
+        className="fixed bottom-4 right-4 sm:right-6 z-40 h-12 px-4 rounded-full bg-[#1E2E68] hover:bg-[#16224f] text-white text-[13px] font-bold shadow-[0_6px_20px_rgba(30,46,104,0.35)] inline-flex items-center gap-2 cursor-pointer"
+      >
+        <MessageCircle className="w-4 h-4" />
+        <span>Tanya AI KAI</span>
+      </button>
     </main>
   );
 }

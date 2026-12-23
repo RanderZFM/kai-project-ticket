@@ -204,6 +204,10 @@ export default function ScreenSuccess({
   const [copied, setCopied] = useState(false);
   const segment = getSegmentInfo(origin, destination);
   const totalFare = segment.fare * passengers;
+  // Pola bookingsData: totalPrice = tarif, serviceFee flat 5000, sisanya harga tiket.
+  const totalPrice = totalFare;
+  const serviceFee = 5000;
+  const ticketPrice = totalPrice - serviceFee;
   const seatGroups = groupSeatsByCarriage(selectedSeats);
   const trxId = `TRX-${formatTransactionDateStamp(date)}-${transactionSuffix}`;
   const originCode = extractStationCode(origin);
@@ -377,15 +381,17 @@ export default function ScreenSuccess({
             </div>
 
             <div className="py-5 space-y-2.5 border-b border-slate-100 text-[13px]">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Harga Tiket</span>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500">Harga Tiket ({passengers}x)</span>
                 <span className="font-bold text-slate-800">
-                  {formatRupiah(totalFare)}
+                  {formatRupiah(ticketPrice)}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <span className="text-slate-500">Biaya Layanan</span>
-                <span className="font-bold text-slate-800">Rp 0</span>
+                <span className="font-bold text-slate-800">
+                  {formatRupiah(serviceFee)}
+                </span>
               </div>
             </div>
           </div>
@@ -393,7 +399,7 @@ export default function ScreenSuccess({
           <div className="pt-4">
             <div className="text-[11.5px] font-bold text-[#1E2E68]">Total Dibayar</div>
             <div className="text-[26px] font-extrabold text-[#F15A24] leading-tight mt-1">
-              {formatRupiah(totalFare)}
+              {formatRupiah(totalPrice)}
             </div>
           </div>
         </aside>

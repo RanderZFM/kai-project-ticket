@@ -227,9 +227,9 @@ export default function App() {
     const destinationCode = extractStationCode(booking.destination);
     const originStation = STATIONS.find((s) => s.code === originCode);
     const destinationStation = STATIONS.find((s) => s.code === destinationCode);
-    const ticketPrice = segment.fare * booking.passengers;
+    const totalPrice = segment.fare * booking.passengers;
     const serviceFee = 5000;
-    const totalPrice = ticketPrice + serviceFee;
+    const ticketPrice = totalPrice - serviceFee;
     const groupedCarriages = groupSeatsByCarriage(booking.selectedSeats);
     const carriageLabel =
       groupedCarriages.map((g) => g.carriage).join(', ') || booking.activeCarriage;
@@ -616,6 +616,7 @@ export default function App() {
             onChangeCarriage={handleChangeCarriage}
             onToggleSeat={handleToggleSeat}
             onRemoveSeat={handleRemoveSeat}
+            onChangePassengers={handleChangePassengers}
             onContinueToPayment={handleContinueToPayment}
           />
         )}
