@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Armchair,
+  Clock,
+  Info,
+  MapPin,
+  TrainFront,
+  X,
+} from 'lucide-react';
+import {
   BookingState,
   CarriageName,
   INITIAL_BOOKING_STATE,
@@ -373,12 +381,10 @@ export default function App() {
     setBookings((prev) =>
       prev.map((item) => {
         if (item.id !== bookingId) return item;
-        const nextCheckedIn = !item.isCheckedIn;
+        const nextCheckedIn = true; // always set to true, not toggle
         addToast(
-          nextCheckedIn ? 'Check-in Online Berhasil' : 'Status Check-in Diperbarui',
-          `E-Boarding Pass untuk kode ${item.bookingCode} ${
-            nextCheckedIn ? 'sudah siap digunakan.' : 'dibatalkan.'
-          }`
+          'Check-in Online Berhasil',
+          `E-Boarding Pass untuk kode ${item.bookingCode} sudah siap digunakan.`
         );
         return { ...item, isCheckedIn: nextCheckedIn };
       })
@@ -392,15 +398,63 @@ export default function App() {
     scrollToTop();
   };
 
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [rescheduleBooking, setRescheduleBooking] = useState<SavedBooking | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>('');
+  const [rescheduleTime, setRescheduleTime] = useState<string>('08.30');
+
   const handleRescheduleBookingFromOrders = (saved: SavedBooking) => {
     setResumingPendingBooking(null);
-    setBooking(buildBookingStateFromSaved(saved, 1));
+    setRescheduleBooking(saved);
+    setRescheduleDate(saved.departureDate);
+    setRescheduleTime('08.30');
+    setIsRescheduling(true);
+    scrollToTop();
+  };
+
+  const handleRescheduleSave = () => {
+    if (!rescheduleBooking || !rescheduleDate) return;
+    const segment = getSegmentInfo(rescheduleBooking.origin, rescheduleBooking.destination);
+    const depMatch = rescheduleBooking.departureTime.match(/(\d{1,2})[.:](\d{2})/);
+    const depMinutes = depMatch ? parseInt(depMatch[1], 10) * 60 + parseInt(depMatch[2], 10) : 510; // 08.30 default
+    const durMatch = rescheduleBooking.duration.match(/(\d+)j\s*(\d+)m/);
+    const durMinutes = durMatch ? parseInt(durMatch[1], 10) * 60 + parseInt(durMatch[2], 10) : 0;
+    const totalMinutes = (depMinutes + durMinutes) % (24 * 60);
+    const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+    const mm = String(totalMinutes % 60).padStart(2, '0');
+    const arrival = `${hh}.${mm}`;
+
+    const newDepartureTime = rescheduleTime === '08.30' ? '08.30 WIB' : '20.30 WIB';
+    const newArrivalTime = rescheduleTime === '08.30' ? arrival : '04.35'; // 20.30 + 8j05m = 04.35 next day
+
+    setBookings((prev) =>
+      prev.map((item) => {
+        if (item.id !== rescheduleBooking.id) return item;
+        return {
+          ...item,
+          departureDate: rescheduleDate,
+          departureTime: newDepartureTime,
+          arrivalTime: newArrivalTime,
+          isCheckedIn: false, // reset check-in when schedule changes
+        };
+      })
+    );
+    setIsRescheduling(false);
+    setRescheduleBooking(null);
+    setRescheduleDate('');
+    setRescheduleTime('08.30');
     setActiveView('booking');
     addToast(
-      `Reschedule Tiket ${saved.bookingCode}`,
-      'Pilih tanggal keberangkatan baru lalu lanjutkan pemilihan kursi.'
+      `Jadwal berhasil diperbarui ke ${rescheduleDate} · ${newDepartureTime}`
     );
     scrollToTop();
+  };
+
+  const handleRescheduleCancel = () => {
+    setIsRescheduling(false);
+    setRescheduleBooking(null);
+    setRescheduleDate('');
+    setRescheduleTime('08.30');
   };
 
   const handleCompletePendingPayment = (saved: SavedBooking) => {
@@ -468,6 +522,19 @@ export default function App() {
     });
     scrollToTop();
   };
+
+  useEffect(() => {
+    function handleEscapeKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      setIsRescheduling(false);
+      setRescheduleBooking(null);
+      setRescheduleDate('');
+      setRescheduleTime('08.30');
+      setModalInfo(null);
+    }
+    document.addEventListener('keydown', handleEscapeKey);
+    return () => document.removeEventListener('keydown', handleEscapeKey);
+  }, [isRescheduling, modalInfo]);
 
   const handleStepClick = (targetStep: 1 | 2 | 3) => {
     setBooking((prev) => {
@@ -592,6 +659,143 @@ export default function App() {
           setModalInfo({ title, description })
         }
       />
+
+      {/* Reschedule Modal */}
+      {isRescheduling && rescheduleBooking && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={(e) => e.target === e.currentTarget && handleRescheduleCancel()}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <h3 className="text-[17px] font-bold text-[#1E2E68]">Ubah Jadwal Keberangkatan</h3>
+              <button
+                type="button"
+                onClick={handleRescheduleCancel}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4">
+              {/* Ticket Summary */}
+              <div className="bg-[#F4F6F9] rounded-xl p-4 mb-5">
+                <div className="flex items-center gap-3">
+                  <TrainFront className="w-4.5 h-4.5 text-[#1E2E68]" />
+                  <div>
+                    <div className="text-[13px] font-bold text-[#1E2E68]">Kode Booking</div>
+                    <div className="text-[14px] font-extrabold text-[#1E2E68]">{rescheduleBooking.bookingCode}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 mt-2">
+                  <MapPin className="w-3.5 h-3.5 text-[#1E2E68]" />
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500">Rute</div>
+                    <div className="text-[13px] font-bold text-[#1E2E68]">
+                      {rescheduleBooking.origin} → {rescheduleBooking.destination}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 mt-2">
+                  <Armchair className="w-3.5 h-3.5 text-[#1E2E68]" />
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500">Kursi</div>
+                    <div className="text-[13px] font-bold text-[#1E2E68]">
+                      {rescheduleBooking.seats.length > 0 ? rescheduleBooking.seats.join(', ') : '5B'}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 mt-2">
+                  <Clock className="w-3.5 h-3.5 text-[#1E2E68]" />
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500">Jadwal Lama</div>
+                    <div className="text-[13px] font-bold text-[#1E2E68]">
+                      {rescheduleBooking.departureDate} · {rescheduleBooking.departureTime}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 mt-2">
+                  <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500">Biaya</div>
+                    <div className="text-[13px] font-bold text-[#F15A24]">Rp 0 (Simulasi)</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Date & Time Form */}
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Tanggal Keberangkatan
+                  </label>
+                  <input
+                    type="date"
+                    value={rescheduleDate}
+                    onChange={(e) => setRescheduleDate(e.target.value)}
+                    min={new Date(new Date().setDate(new Date().getDate() + 1)).toISOString().split('T')[0]}
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-[13px] font-semibold text-[#1E2E68] focus:outline-none focus:border-[#1E2E68]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+                    <input
+                      type="radio"
+                      name="reschedule-time"
+                      value="08.30"
+                      checked={rescheduleTime === '08.30'}
+                      onChange={(e) => setRescheduleTime(e.target.value)}
+                      className="w-4 h-4 rounded border-slate-300 focus:ring-[#1E2E68]"
+                    />
+                    08.30 WIB
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+                    <input
+                      type="radio"
+                      name="reschedule-time"
+                      value="20.30"
+                      checked={rescheduleTime === '20.30'}
+                      onChange={(e) => setRescheduleTime(e.target.value)}
+                      className="w-4 h-4 rounded border-slate-300 focus:ring-[#1E2E68]"
+                    />
+                    20.30 WIB
+                  </label>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    Jam Tiba
+                    <span>({rescheduleTime === '08.30' ? '16.35' : '04.35 (+1 hari)'})</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="mt-6 flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleRescheduleCancel}
+                  className="flex-1 h-10 rounded-xl bg-slate-200 text-slate-600 text-[12px] font-semibold hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Batalkan
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRescheduleSave}
+                  className="flex-1 h-10 rounded-xl bg-[#F15A24] hover:bg-[#d94d1a] text-white text-[12px] font-bold transition-colors cursor-pointer"
+                >
+                  Simpan Jadwal Baru
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <InfoModal info={modalInfo} onClose={() => setModalInfo(null)} />

@@ -41,3 +41,38 @@ Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascad
 - Use double quotes for strings containing apostrophes (`"We're here to help"`), or escape them in single-quoted strings. An unescaped apostrophe in a single-quoted string breaks the build.
 - Ensure JSX tags are closed and braces are balanced.
 - Export components as default exports.
+
+## File Map
+
+Key source files (under `src/`):
+- `src/main.tsx` — React entrypoint; imports `src/index.css` and mounts `src/App.tsx`
+- `src/App.tsx` — Primary app component with booking flow (steps 1–4), state management, and view routing
+- `src/index.css` — Global CSS; Tailwind CSS v4 import + design token defaults
+- `src/components/Layout.tsx` — `KaiLogo`, `Header`, `Stepper`, `Footer`, `ToastContainer`, `InfoModal`
+- `src/components/ScreenRoute.tsx` — Rute pemesanan awal: stasiun, tanggal, penumpang, CTA "Cari Kereta"
+- `src/components/ScreenSeats.tsx` — Pemilihan kursi dengan grid gerbong, total harga, continue to payment
+- `src/components/ScreenPayment.tsx` — Pilih metode pembayaran (Kartu, Transfer Bank, E-Wallet, QRIS, Minimarket)
+- `src/components/ScreenOrders.tsx` — Daftar pesanan dengan filter status, pencarian, aksi: batalkan, reschedule, check-in, E-Ticket
+- `src/components/ScreenSuccess.tsx` — Halaman sukses pembayaran: E-Ticket, boarding QRIS, unduh PDF
+- `src/data/kaiData.ts` — Stasiun (GMR/CN/SMT/SBI), segment info, format Rupiah, kursi terisi, toggle seat
+- `src/data/bookingsData.ts` — `SavedBooking` interface, `localStorage` sync (`tiketkai_bookings_v1`), bookings seed
+
+## Design Tokens KAI
+
+- Deep Blue: `#1E2E68`
+- Orange: `#F15A24`
+- Success Green: `#16A34A`
+- Canvas: `#F4F6F9`
+- Card: `#FFFFFF`
+- Border radius: `16px`
+
+## Verification
+
+Before committing or creating PRs, run:
+
+```bash
+pnpm exec tsc --noEmit
+pnpm build
+```
+
+Both must pass cleanly. `pnpm build` must produce zero warnings/errors for CSS/JS.

@@ -28,6 +28,8 @@ import {
 } from '../data/bookingsData';
 import { formatRupiah } from '../data/kaiData';
 
+type OpenPopover = 'origin' | 'destination' | 'date' | 'passengers' | null;
+
 interface ScreenOrdersProps {
   bookings: SavedBooking[];
   onNavigateToStep1: () => void;
@@ -92,6 +94,7 @@ export default function ScreenOrders({
   const [sortBy, setSortBy] = useState<OrderSortOption>('newest');
   const [now, setNow] = useState(() => Date.now());
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [openPopover, setOpenPopover] = useState<OpenPopover>(null);
 
   const hasPending = useMemo(
     () => bookings.some((b) => b.status === 'pending' && b.expiresAt),
@@ -116,6 +119,15 @@ export default function ScreenOrders({
       onExpirePendingBookings(expiredIds);
     }
   }, [bookings, now, onExpirePendingBookings]);
+
+  useEffect(() => {
+    function handleEscapeKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      setOpenPopover(null);
+    }
+    document.addEventListener('keydown', handleEscapeKey);
+    return () => document.removeEventListener('keydown', handleEscapeKey);
+  }, [openPopover]);
 
   const toggleAccordion = (bookingId: string) => {
     setExpandedIds((prev) => ({
