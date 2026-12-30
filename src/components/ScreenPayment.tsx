@@ -36,6 +36,8 @@ interface ScreenPaymentProps {
   date: string;
   passengers: number;
   selectedSeats: SeatSelection[];
+  passengerName: string;
+  passengerNik: string;
   paymentMethod: PaymentMethodName;
   pendingExpiresAt?: number | null;
   onSelectPaymentMethod: (method: PaymentMethodName) => void;
@@ -124,6 +126,8 @@ export default function ScreenPayment({
   date,
   passengers,
   selectedSeats,
+  passengerName,
+  passengerNik,
   paymentMethod,
   pendingExpiresAt,
   onSelectPaymentMethod,
@@ -572,9 +576,9 @@ export default function ScreenPayment({
               </span>
               <span className="text-[10.5px] font-bold text-[#16A34A]">Verified</span>
             </div>
-            <div className="text-[13px] font-bold text-[#1E2E68]">Fathur Syarif</div>
+            <div className="text-[13px] font-bold text-[#1E2E68]">{passengerName}</div>
             <div className="text-[11.5px] text-slate-400 mt-0.5">
-              NIK: 32************01
+              NIK: {passengerNik}
             </div>
           </div>
 

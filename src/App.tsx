@@ -27,9 +27,16 @@ import {
 import {
   SavedBooking,
   computeArrivalTime,
+  createSeedBookings,
   loadBookings,
   saveBookings,
 } from './data/bookingsData';
+import {
+  DEFAULT_PROFILE,
+  UserProfile,
+  loadProfile,
+  saveProfile,
+} from './data/profileData';
 import {
   Footer,
   Header,
@@ -44,6 +51,8 @@ import ScreenPayment from './components/ScreenPayment';
 import ScreenSuccess from './components/ScreenSuccess';
 import ScreenOrders from './components/ScreenOrders';
 import ScreenCheckin from './components/ScreenCheckin';
+import AccountModal from './components/AccountModal';
+import QuickSearch from './components/QuickSearch';
 
 export default function App() {
   const [booking, setBooking] = useState<BookingState>(INITIAL_BOOKING_STATE);
@@ -51,6 +60,10 @@ export default function App() {
     'booking'
   );
   const [bookings, setBookings] = useState<SavedBooking[]>(() => loadBookings());
+  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [checkinInitialCode, setCheckinInitialCode] = useState('');
   const [resumingPendingBooking, setResumingPendingBooking] = useState<{
     id: string;
     expiresAt: number | null;
@@ -65,6 +78,10 @@ export default function App() {
   useEffect(() => {
     saveBookings(bookings);
   }, [bookings]);
+
+  useEffect(() => {
+    saveProfile(profile);
+  }, [profile]);
 
   const addToast = useCallback((message: string, submessage?: string) => {
     const id = toastCounterRef.current++;
@@ -258,8 +275,8 @@ export default function App() {
       passengers: booking.passengers,
       carriage: carriageLabel,
       seats: booking.selectedSeats.map((s) => s.seatId),
-      passengerName: 'Fathur Syarif',
-      passengerNik: '32************01',
+      passengerName: profile.name,
+      passengerNik: profile.nik,
       paymentMethod: booking.paymentMethod,
       ticketPrice,
       serviceFee,
@@ -364,7 +381,44 @@ export default function App() {
   };
 
   const handleOpenCheckin = () => {
+    setResumingPendingBooking(null);
+    setCheckinInitialCode('');
     setActiveView('checkin');
+    scrollToTop();
+  };
+
+  const handleOpenCheckinWithCode = (code: string) => {
+    setResumingPendingBooking(null);
+    setCheckinInitialCode(code);
+    setActiveView('checkin');
+    scrollToTop();
+  };
+
+  const handleGoToRouteSearch = () => {
+    setResumingPendingBooking(null);
+    setBooking((prev) => ({ ...prev, step: 1 }));
+    setActiveView('booking');
+    scrollToTop();
+  };
+
+  const handleSaveProfile = (next: UserProfile) => {
+    setProfile(next);
+    setAccountOpen(false);
+    addToast(
+      'Profil berhasil disimpan',
+      'Data Penumpang di Step 2 & Step 3 telah diperbarui.'
+    );
+  };
+
+  const handleResetDemo = () => {
+    setProfile(DEFAULT_PROFILE);
+    setBookings(createSeedBookings());
+    setResumingPendingBooking(null);
+    setBooking(INITIAL_BOOKING_STATE);
+    setAccountOpen(false);
+    setSearchOpen(false);
+    setActiveView('booking');
+    addToast('Data demo direset', 'Profil dan Pesanan Saya kembali ke data awal.');
     scrollToTop();
   };
 
@@ -539,6 +593,8 @@ export default function App() {
       setRescheduleDate('');
       setRescheduleTime('08.30');
       setModalInfo(null);
+      setAccountOpen(false);
+      setSearchOpen(false);
     }
     document.addEventListener('keydown', handleEscapeKey);
     return () => document.removeEventListener('keydown', handleEscapeKey);
@@ -572,7 +628,8 @@ export default function App() {
         }}
         onOpenOrders={handleOpenOrders}
         onOpenCheckin={handleOpenCheckin}
-        onNavNotice={(title, description) => setModalInfo({ title, description })}
+        onOpenAccount={() => setAccountOpen(true)}
+        onOpenSearch={() => setSearchOpen(true)}
       />
 
       {activeView === 'booking' && (
@@ -583,6 +640,7 @@ export default function App() {
         {activeView === 'checkin' ? (
           <ScreenCheckin
             bookings={bookings}
+            initialCode={checkinInitialCode}
             onCheckIn={handleToggleCheckIn}
             onCompletePendingPayment={handleCompletePendingPayment}
             onOpenOrders={handleOpenOrders}
@@ -629,6 +687,8 @@ export default function App() {
             passengers={booking.passengers}
             activeCarriage={booking.activeCarriage}
             selectedSeats={booking.selectedSeats}
+            passengerName={profile.name}
+            passengerNik={profile.nik}
             onChangeCarriage={handleChangeCarriage}
             onToggleSeat={handleToggleSeat}
             onRemoveSeat={handleRemoveSeat}
@@ -644,6 +704,8 @@ export default function App() {
             date={booking.date}
             passengers={booking.passengers}
             selectedSeats={booking.selectedSeats}
+            passengerName={profile.name}
+            passengerNik={profile.nik}
             paymentMethod={booking.paymentMethod}
             pendingExpiresAt={resumingPendingBooking?.expiresAt ?? null}
             onSelectPaymentMethod={handleSelectPaymentMethod}
@@ -814,6 +876,28 @@ export default function App() {
         </div>
       )}
 
+      {accountOpen && (
+        <AccountModal
+          profile={profile}
+          stats={{
+            active: bookings.filter((b) => b.status === 'active').length,
+            completed: bookings.filter((b) => b.status === 'completed').length,
+            checkedIn: bookings.filter((b) => b.isCheckedIn).length,
+          }}
+          onSave={handleSaveProfile}
+          onResetDemo={handleResetDemo}
+          onClose={() => setAccountOpen(false)}
+        />
+      )}
+      {searchOpen && (
+        <QuickSearch
+          bookings={bookings}
+          onClose={() => setSearchOpen(false)}
+          onOpenOrders={handleOpenOrders}
+          onOpenCheckin={handleOpenCheckinWithCode}
+          onGoToRouteSearch={handleGoToRouteSearch}
+        />
+      )}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <InfoModal info={modalInfo} onClose={() => setModalInfo(null)} />
     </div>

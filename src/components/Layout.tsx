@@ -39,7 +39,8 @@ interface HeaderProps {
   onLogoClick: () => void;
   onOpenOrders?: () => void;
   onOpenCheckin?: () => void;
-  onNavNotice: (title: string, description: string) => void;
+  onOpenAccount?: () => void;
+  onOpenSearch?: () => void;
 }
 
 export function Header({
@@ -49,13 +50,14 @@ export function Header({
   onLogoClick,
   onOpenOrders,
   onOpenCheckin,
-  onNavNotice,
+  onOpenAccount,
+  onOpenSearch,
 }: HeaderProps) {
   const showMainNav = activeView !== 'booking' || step === 1;
 
   return (
     <header className="bg-white border-b border-slate-100">
-      <div className="max-w-[1120px] mx-auto px-4 sm:px-8 h-[72px] flex items-center justify-between">
+      <div className="max-w-[1120px] mx-auto px-4 sm:px-8 h-[72px] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onLogoClick}
@@ -74,11 +76,11 @@ export function Header({
         </button>
 
         {showMainNav && (
-          <nav className="flex items-center gap-2.5 sm:gap-7">
+          <nav className="flex items-center gap-2 sm:gap-7">
             <button
               type="button"
               onClick={onLogoClick}
-              className={`text-[13px] transition-colors cursor-pointer ${
+              className={`text-[12px] sm:text-[13px] transition-colors cursor-pointer ${
                 activeView === 'booking'
                   ? 'font-bold text-[#1E2E68] hover:text-[#F15A24]'
                   : 'font-medium text-slate-500 hover:text-[#1E2E68]'
@@ -89,7 +91,7 @@ export function Header({
             <button
               type="button"
               onClick={() => onOpenOrders?.()}
-              className={`relative py-1.5 text-[13px] transition-colors cursor-pointer ${
+              className={`relative py-1.5 text-[12px] sm:text-[13px] transition-colors cursor-pointer ${
                 activeView === 'orders'
                   ? 'font-bold text-[#1E2E68]'
                   : 'font-medium text-slate-500 hover:text-[#1E2E68]'
@@ -106,7 +108,7 @@ export function Header({
             <button
               type="button"
               onClick={() => onOpenCheckin?.()}
-              className={`relative py-1.5 text-[13px] transition-colors cursor-pointer ${
+              className={`relative py-1.5 text-[12px] sm:text-[13px] transition-colors cursor-pointer ${
                 activeView === 'checkin'
                   ? 'font-bold text-[#1E2E68]'
                   : 'font-medium text-slate-500 hover:text-[#1E2E68]'
@@ -122,27 +124,18 @@ export function Header({
             </button>
             <button
               type="button"
-              onClick={() =>
-                onNavNotice(
-                  'Akun Saya — KAI Access',
-                  'Terhubung sebagai penumpang resmi PT Kereta Api Indonesia (Persero).'
-                )
-              }
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-full border border-slate-200 text-[12px] font-semibold text-[#1E2E68] hover:border-[#1E2E68]/30 hover:bg-slate-50 transition-all"
+              onClick={() => onOpenAccount?.()}
+              aria-label="Akun Saya"
+              className="inline-flex items-center gap-2 px-2.5 sm:px-3.5 py-2 rounded-full border border-slate-200 text-[12px] font-semibold text-[#1E2E68] hover:border-[#1E2E68]/30 hover:bg-slate-50 transition-all"
             >
               <User className="w-3.5 h-3.5 text-[#1E2E68]" />
               <span className="hidden sm:inline">Akun Saya</span>
             </button>
             <button
               type="button"
-              aria-label="Cari jadwal"
-              onClick={() =>
-                onNavNotice(
-                  'Pencarian Cepat KAI',
-                  'Gunakan panel pencarian rute di bawah untuk memilih stasiun keberangkatan dan tujuan.'
-                )
-              }
-              className="hidden sm:inline-flex p-2 rounded-full text-[#1E2E68] hover:bg-slate-100 transition-colors"
+              aria-label="Pencarian cepat"
+              onClick={() => onOpenSearch?.()}
+              className="inline-flex p-1.5 sm:p-2 rounded-full text-[#1E2E68] hover:bg-slate-100 transition-colors"
             >
               <Search className="w-4 h-4" />
             </button>

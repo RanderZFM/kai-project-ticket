@@ -14,6 +14,7 @@ import QrCodeSvg from './QrCodeSvg';
 
 interface ScreenCheckinProps {
   bookings: SavedBooking[];
+  initialCode?: string;
   onCheckIn: (bookingId: string) => void;
   onCompletePendingPayment: (booking: SavedBooking) => void;
   onOpenOrders: () => void;
@@ -21,13 +22,23 @@ interface ScreenCheckinProps {
 
 export default function ScreenCheckin({
   bookings,
+  initialCode,
   onCheckIn,
   onCompletePendingPayment,
   onOpenOrders,
 }: ScreenCheckinProps) {
-  const [codeInput, setCodeInput] = useState('');
+  const initialMatch = initialCode
+    ? bookings.find(
+        (item) =>
+          item.bookingCode.toUpperCase() ===
+          initialCode.trim().toUpperCase().replace(/\s+/g, '')
+      )
+    : undefined;
+  const [codeInput, setCodeInput] = useState(initialMatch?.bookingCode ?? '');
   const [nikInput, setNikInput] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialMatch?.id ?? null
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirmedId, setConfirmedId] = useState(false);
   const [confirmedBaggage, setConfirmedBaggage] = useState(false);
@@ -399,17 +410,22 @@ export default function ScreenCheckin({
                   htmlFor="checkin-nik"
                   className="block text-[11.5px] font-bold text-slate-600 mb-1.5"
                 >
-                  NIK / 4 Digit Terakhir NIK <span className="font-medium text-slate-400">(Opsional)</span>
+                  Akhiran NIK Terlihat <span className="font-medium text-slate-400">(Opsional)</span>
                 </label>
                 <input
                   id="checkin-nik"
                   type="text"
                   value={nikInput}
                   onChange={(e) => setNikInput(e.target.value)}
-                  placeholder="Mis. 01 (sesuai NIK tersamarkan di tiket)"
+                  placeholder="Mis. 01 (akhiran yang terlihat, bukan digit tersembunyi)"
                   autoComplete="off"
                   className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-[13px] font-semibold text-[#1E2E68] placeholder:font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#1E2E68]"
                 />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Cocokkan dengan digit akhir NIK tersamarkan pada tiket, mis.{' '}
+                  <span className="font-bold text-[#1E2E68]">32************01</span> →
+                  masukkan <span className="font-bold text-[#1E2E68]">01</span>.
+                </p>
               </div>
 
               {error && (

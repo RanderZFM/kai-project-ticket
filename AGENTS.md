@@ -54,9 +54,12 @@ Key source files (under `src/`):
 - `src/components/ScreenPayment.tsx` — Pilih metode pembayaran (Kartu, Transfer Bank, E-Wallet, QRIS, Minimarket)
 - `src/components/ScreenOrders.tsx` — Daftar pesanan dengan filter status, pencarian, aksi: batalkan, reschedule, check-in, E-Ticket
 - `src/components/ScreenCheckin.tsx` — Halaman Check-in: cari tiket via kode booking/NIK, konfirmasi ketentuan, E-Boarding Pass pakai `QrCodeSvg`, daftar tiket aktif
+- `src/components/AccountModal.tsx` — Modal profil Akun Saya (form tersimpan, statistik tiket, reset data demo dengan konfirmasi)
+- `src/components/QuickSearch.tsx` — Popover pencarian cepat kode booking dari navbar
 - `src/components/ScreenSuccess.tsx` — Halaman sukses pembayaran: E-Ticket, boarding QRIS, unduh PDF
 - `src/data/kaiData.ts` — Stasiun (GMR/CN/SMT/SBI), segment info, format Rupiah, kursi terisi, toggle seat
 - `src/data/bookingsData.ts` — `SavedBooking` interface, `localStorage` sync (`tiketkai_bookings_v1`), bookings seed
+- `src/data/profileData.ts` — `UserProfile`, `localStorage` sync (`tiketkai_profile_v1`), default profil `Fathur Syarif`
 
 ## Design Tokens KAI
 

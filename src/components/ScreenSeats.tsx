@@ -30,6 +30,8 @@ interface ScreenSeatsProps {
   passengers: number;
   activeCarriage: CarriageName;
   selectedSeats: SeatSelection[];
+  passengerName: string;
+  passengerNik: string;
   onChangeCarriage: (carriage: CarriageName) => void;
   onToggleSeat: (seat: SeatSelection) => void;
   onRemoveSeat: (seat: SeatSelection) => void;
@@ -41,9 +43,6 @@ const ROWS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 const LEFT_COLS = [1, 2, 3] as const;
 const RIGHT_COLS = [4, 5, 6] as const;
 
-const PASSENGER_NAME = 'Fathur Syarif';
-const PASSENGER_NIK = '32************01';
-
 export default function ScreenSeats({
   origin,
   destination,
@@ -51,6 +50,8 @@ export default function ScreenSeats({
   passengers,
   activeCarriage,
   selectedSeats,
+  passengerName,
+  passengerNik,
   onChangeCarriage,
   onToggleSeat,
   onRemoveSeat,
@@ -338,8 +339,8 @@ export default function ScreenSeats({
               </span>
             </div>
             <div className="rounded-xl bg-[#F4F6F9] px-3.5 py-3">
-              <div className="text-[13px] font-bold text-[#1E2E68]">{PASSENGER_NAME}</div>
-              <div className="text-[11.5px] text-slate-400 mt-0.5">NIK: {PASSENGER_NIK}</div>
+              <div className="text-[13px] font-bold text-[#1E2E68]">{passengerName}</div>
+              <div className="text-[11.5px] text-slate-400 mt-0.5">NIK: {passengerNik}</div>
             </div>
           </div>
 
