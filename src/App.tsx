@@ -43,10 +43,13 @@ import ScreenSeats from './components/ScreenSeats';
 import ScreenPayment from './components/ScreenPayment';
 import ScreenSuccess from './components/ScreenSuccess';
 import ScreenOrders from './components/ScreenOrders';
+import ScreenCheckin from './components/ScreenCheckin';
 
 export default function App() {
   const [booking, setBooking] = useState<BookingState>(INITIAL_BOOKING_STATE);
-  const [activeView, setActiveView] = useState<'booking' | 'orders'>('booking');
+  const [activeView, setActiveView] = useState<'booking' | 'orders' | 'checkin'>(
+    'booking'
+  );
   const [bookings, setBookings] = useState<SavedBooking[]>(() => loadBookings());
   const [resumingPendingBooking, setResumingPendingBooking] = useState<{
     id: string;
@@ -360,6 +363,11 @@ export default function App() {
     scrollToTop();
   };
 
+  const handleOpenCheckin = () => {
+    setActiveView('checkin');
+    scrollToTop();
+  };
+
   const handleNavigateToStep1FromOrders = () => {
     setResumingPendingBooking(null);
     setBooking((prev) => ({ ...prev, step: 1 }));
@@ -551,7 +559,7 @@ export default function App() {
         activeView={activeView}
         onBack={booking.step === 2 || booking.step === 3 ? handleBack : undefined}
         onLogoClick={() => {
-          if (activeView === 'orders') {
+          if (activeView !== 'booking') {
             setActiveView('booking');
             setBooking((prev) => ({ ...prev, step: 1 }));
             scrollToTop();
@@ -563,6 +571,7 @@ export default function App() {
           }
         }}
         onOpenOrders={handleOpenOrders}
+        onOpenCheckin={handleOpenCheckin}
         onNavNotice={(title, description) => setModalInfo({ title, description })}
       />
 
@@ -571,7 +580,14 @@ export default function App() {
       )}
 
       <div className="flex-1 flex flex-col">
-        {activeView === 'orders' ? (
+        {activeView === 'checkin' ? (
+          <ScreenCheckin
+            bookings={bookings}
+            onCheckIn={handleToggleCheckIn}
+            onCompletePendingPayment={handleCompletePendingPayment}
+            onOpenOrders={handleOpenOrders}
+          />
+        ) : activeView === 'orders' ? (
           <ScreenOrders
             bookings={bookings}
             onNavigateToStep1={handleNavigateToStep1FromOrders}

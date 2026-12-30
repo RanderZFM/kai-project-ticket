@@ -18,3 +18,27 @@
     cursor: not-allowed;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #boarding-pass,
+  #boarding-pass * {
+    visibility: visible;
+  }
+
+  #boarding-pass {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: 1px solid #CBD5E1;
+    box-shadow: none;
+  }
+
+  #boarding-pass button {
+    display: none;
+  }
+}

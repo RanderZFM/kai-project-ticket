@@ -53,6 +53,7 @@ Key source files (under `src/`):
 - `src/components/ScreenSeats.tsx` — Pemilihan kursi dengan grid gerbong, total harga, continue to payment
 - `src/components/ScreenPayment.tsx` — Pilih metode pembayaran (Kartu, Transfer Bank, E-Wallet, QRIS, Minimarket)
 - `src/components/ScreenOrders.tsx` — Daftar pesanan dengan filter status, pencarian, aksi: batalkan, reschedule, check-in, E-Ticket
+- `src/components/ScreenCheckin.tsx` — Halaman Check-in: cari tiket via kode booking/NIK, konfirmasi ketentuan, E-Boarding Pass pakai `QrCodeSvg`, daftar tiket aktif
 - `src/components/ScreenSuccess.tsx` — Halaman sukses pembayaran: E-Ticket, boarding QRIS, unduh PDF
 - `src/data/kaiData.ts` — Stasiun (GMR/CN/SMT/SBI), segment info, format Rupiah, kursi terisi, toggle seat
 - `src/data/bookingsData.ts` — `SavedBooking` interface, `localStorage` sync (`tiketkai_bookings_v1`), bookings seed

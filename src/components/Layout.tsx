@@ -34,10 +34,11 @@ export function KaiLogo() {
 
 interface HeaderProps {
   step: 1 | 2 | 3 | 4;
-  activeView?: 'booking' | 'orders';
+  activeView?: 'booking' | 'orders' | 'checkin';
   onBack?: () => void;
   onLogoClick: () => void;
   onOpenOrders?: () => void;
+  onOpenCheckin?: () => void;
   onNavNotice: (title: string, description: string) => void;
 }
 
@@ -47,9 +48,10 @@ export function Header({
   onBack,
   onLogoClick,
   onOpenOrders,
+  onOpenCheckin,
   onNavNotice,
 }: HeaderProps) {
-  const showMainNav = activeView === 'orders' || step === 1;
+  const showMainNav = activeView !== 'booking' || step === 1;
 
   return (
     <header className="bg-white border-b border-slate-100">
@@ -60,8 +62,8 @@ export function Header({
           className="flex items-center gap-3.5 text-left group focus:outline-none"
         >
           <KaiLogo />
-          <div className="h-7 w-px bg-slate-200 hidden xs:block" />
-          <div>
+          <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+          <div className="hidden sm:block">
             <div className="text-[13px] font-bold text-[#1E2E68] leading-tight group-hover:text-[#F15A24] transition-colors">
               Kereta Api Indonesia
             </div>
@@ -72,14 +74,14 @@ export function Header({
         </button>
 
         {showMainNav && (
-          <nav className="flex items-center gap-4 sm:gap-7">
+          <nav className="flex items-center gap-2.5 sm:gap-7">
             <button
               type="button"
               onClick={onLogoClick}
               className={`text-[13px] transition-colors cursor-pointer ${
-                activeView === 'orders'
-                  ? 'font-medium text-slate-500 hover:text-[#1E2E68]'
-                  : 'font-bold text-[#1E2E68] hover:text-[#F15A24]'
+                activeView === 'booking'
+                  ? 'font-bold text-[#1E2E68] hover:text-[#F15A24]'
+                  : 'font-medium text-slate-500 hover:text-[#1E2E68]'
               }`}
             >
               Beranda
@@ -103,15 +105,20 @@ export function Header({
             </button>
             <button
               type="button"
-              onClick={() =>
-                onNavNotice(
-                  'Check-in Online',
-                  'Boarding pass elektronik dapat diakses mulai 2 jam sebelum jadwal keberangkatan.'
-                )
-              }
-              className="hidden md:inline-block text-[13px] font-medium text-slate-500 hover:text-[#1E2E68] transition-colors"
+              onClick={() => onOpenCheckin?.()}
+              className={`relative py-1.5 text-[13px] transition-colors cursor-pointer ${
+                activeView === 'checkin'
+                  ? 'font-bold text-[#1E2E68]'
+                  : 'font-medium text-slate-500 hover:text-[#1E2E68]'
+              }`}
             >
               Check-in
+              {activeView === 'checkin' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 right-0 -bottom-[2px] h-[2.5px] rounded-full bg-[#1E2E68]"
+                />
+              )}
             </button>
             <button
               type="button"
@@ -121,10 +128,10 @@ export function Header({
                   'Terhubung sebagai penumpang resmi PT Kereta Api Indonesia (Persero).'
                 )
               }
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-slate-200 text-[12px] font-semibold text-[#1E2E68] hover:border-[#1E2E68]/30 hover:bg-slate-50 transition-all"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-full border border-slate-200 text-[12px] font-semibold text-[#1E2E68] hover:border-[#1E2E68]/30 hover:bg-slate-50 transition-all"
             >
               <User className="w-3.5 h-3.5 text-[#1E2E68]" />
-              <span>Akun Saya</span>
+              <span className="hidden sm:inline">Akun Saya</span>
             </button>
             <button
               type="button"
@@ -135,14 +142,14 @@ export function Header({
                   'Gunakan panel pencarian rute di bawah untuk memilih stasiun keberangkatan dan tujuan.'
                 )
               }
-              className="p-2 rounded-full text-[#1E2E68] hover:bg-slate-100 transition-colors"
+              className="hidden sm:inline-flex p-2 rounded-full text-[#1E2E68] hover:bg-slate-100 transition-colors"
             >
               <Search className="w-4 h-4" />
             </button>
           </nav>
         )}
 
-        {activeView !== 'orders' && (step === 2 || step === 3) && onBack && (
+        {activeView === 'booking' && (step === 2 || step === 3) && onBack && (
           <button
             type="button"
             onClick={onBack}
