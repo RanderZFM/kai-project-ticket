@@ -4,8 +4,12 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Clock,
+  Luggage,
+  MapPin,
   Printer,
   Search,
+  ShieldCheck,
   TrainFront,
   User,
 } from 'lucide-react';
@@ -47,6 +51,7 @@ export default function ScreenCheckin({
     () => bookings.filter((item) => item.status === 'active'),
     [bookings]
   );
+  const checkedInCount = activeTickets.filter((item) => item.isCheckedIn).length;
   // Sumber data tunggal: seluruh status check-in dibaca langsung dari bookings.
   const selected = bookings.find((item) => item.id === selectedId) ?? null;
 
@@ -63,13 +68,10 @@ export default function ScreenCheckin({
     setSelectedId(item.id);
   };
 
-  const handleQuickLoad = () => {
-    if (activeTickets.length === 0) {
-      setError('Belum ada tiket aktif yang dapat di-check-in.');
-      setSelectedId(null);
-      return;
-    }
-    handlePickTicket(activeTickets[0]);
+  const handleScrollToActiveTickets = () => {
+    document
+      .getElementById('tiket-aktif')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleSearch = (e: React.FormEvent) => {
@@ -288,7 +290,8 @@ export default function ScreenCheckin({
               Kereta & Jadwal
             </div>
             <div className="text-[12.5px] font-bold text-[#1E2E68] mt-0.5 break-words">
-              {item.trainName} · {item.departureDate} · {item.departureTime}
+              {item.trainName} · {item.departureDate} ·{' '}
+              {item.departureTime.replace(/\s*WIB$/i, '')} WIB
             </div>
           </div>
         </div>
@@ -301,11 +304,14 @@ export default function ScreenCheckin({
             <div className="text-[12.5px] font-bold text-[#1E2E68] mt-0.5 break-words">
               {item.passengerName}
             </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {item.passengers} Dewasa
+            </div>
             <div className="text-[11px] text-slate-400">NIK: {item.passengerNik}</div>
           </div>
         </div>
         <div className="sm:col-span-2 flex items-start gap-2.5 min-w-0">
-          <CheckCircle2 className="w-4 h-4 text-[#1E2E68] shrink-0 mt-0.5" />
+          <MapPin className="w-4 h-4 text-[#1E2E68] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Rute & Tempat Duduk
@@ -410,21 +416,20 @@ export default function ScreenCheckin({
                   htmlFor="checkin-nik"
                   className="block text-[11.5px] font-bold text-slate-600 mb-1.5"
                 >
-                  Akhiran NIK Terlihat <span className="font-medium text-slate-400">(Opsional)</span>
+                  Verifikasi NIK{' '}
+                  <span className="font-medium text-slate-400">(Opsional)</span>
                 </label>
                 <input
                   id="checkin-nik"
                   type="text"
                   value={nikInput}
                   onChange={(e) => setNikInput(e.target.value)}
-                  placeholder="Mis. 01 (akhiran yang terlihat, bukan digit tersembunyi)"
+                  placeholder="Mis. 01"
                   autoComplete="off"
                   className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-[13px] font-semibold text-[#1E2E68] placeholder:font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#1E2E68]"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
-                  Cocokkan dengan digit akhir NIK tersamarkan pada tiket, mis.{' '}
-                  <span className="font-bold text-[#1E2E68]">32************01</span> →
-                  masukkan <span className="font-bold text-[#1E2E68]">01</span>.
+                  Cocokkan 2 digit akhir NIK yang tampil pada tiket (contoh: 01).
                 </p>
               </div>
 
@@ -448,8 +453,8 @@ export default function ScreenCheckin({
                 </button>
                 <button
                   type="button"
-                  onClick={handleQuickLoad}
-                  className="flex-1 h-11 px-4 rounded-xl border border-slate-200 bg-white hover:border-[#1E2E68] text-[#1E2E68] text-[12.5px] font-bold"
+                  onClick={handleScrollToActiveTickets}
+                  className="md:hidden flex-1 h-11 px-4 rounded-xl border border-slate-200 bg-white hover:border-[#1E2E68] text-[#1E2E68] text-[12.5px] font-bold"
                 >
                   Pilih dari Tiket Aktif
                 </button>
@@ -466,64 +471,101 @@ export default function ScreenCheckin({
               : renderCheckinForm(selected))}
         </div>
 
-        {/* Panel Samping: Daftar Tiket Aktif */}
-        <aside className="lg:col-span-4 min-w-0 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-[0_2px_14px_rgba(30,46,104,0.03)]">
-          <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
-            <h2 className="text-[15px] font-bold text-[#1E2E68]">Tiket Aktif</h2>
-            <span className="px-2.5 py-1 rounded-full bg-[#EEF2F8] text-[#1E2E68] text-[11px] font-extrabold">
-              {activeTickets.length}
-            </span>
-          </div>
-
-          {activeTickets.length === 0 ? (
-            <p className="text-[12.5px] text-slate-500 py-5 text-center">
-              Belum ada tiket aktif. Pesan tiket baru melalui menu Beranda.
-            </p>
-          ) : (
-            <div className="space-y-2.5 pt-4">
-              {activeTickets.map((item) => {
-                const isSelected = selectedId === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handlePickTicket(item)}
-                    className={`w-full text-left rounded-xl border p-3.5 transition-all min-w-0 ${
-                      isSelected
-                        ? 'border-[#1E2E68] bg-[#F8FAFD] ring-2 ring-[#1E2E68]/15'
-                        : 'border-slate-200 bg-white hover:border-[#1E2E68]/50'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[13px] font-extrabold text-[#1E2E68]">
-                        {item.bookingCode}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
-                          item.isCheckedIn
-                            ? 'bg-[#16A34A]/10 text-[#16A34A]'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {item.isCheckedIn && <CheckCircle2 className="w-3 h-3" />}
-                        <span>
-                          {item.isCheckedIn ? 'Sudah Check-in' : 'Belum Check-in'}
-                        </span>
-                      </span>
-                    </div>
-                    <div className="text-[12px] font-semibold text-slate-700 mt-1.5 break-words">
-                      {item.originCode} → {item.destinationCode} · {item.carriage}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 break-words">
-                      {item.departureDate} · {item.departureTime} · Kursi{' '}
-                      {item.seats.join(', ')}
-                    </div>
-                  </button>
-                );
-              })}
+        {/* Panel Samping: Daftar Tiket Aktif + Ketentuan */}
+        <div className="lg:col-span-4 min-w-0 space-y-5">
+          <aside
+            id="tiket-aktif"
+            className="scroll-mt-24 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-[0_2px_14px_rgba(30,46,104,0.03)]"
+          >
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="min-w-0">
+                <h2 className="text-[15px] font-bold text-[#1E2E68]">Tiket Aktif</h2>
+                <p className="text-[11px] font-medium text-slate-400 mt-0.5">
+                  {checkedInCount}/{activeTickets.length} Sudah Check-in
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-[#EEF2F8] text-[#1E2E68] text-[11px] font-extrabold shrink-0">
+                {activeTickets.length}
+              </span>
             </div>
-          )}
-        </aside>
+
+            {activeTickets.length === 0 ? (
+              <p className="text-[12.5px] text-slate-500 py-5 text-center">
+                Belum ada tiket aktif. Pesan tiket baru melalui menu Beranda.
+              </p>
+            ) : (
+              <div className="space-y-2.5 pt-4">
+                {activeTickets.map((item) => {
+                  const isSelected = selectedId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handlePickTicket(item)}
+                      className={`w-full text-left rounded-xl border p-3.5 transition-all min-w-0 ${
+                        isSelected
+                          ? 'border-[#1E2E68] bg-[#F8FAFD] ring-2 ring-[#1E2E68]/15'
+                          : 'border-slate-200 bg-white hover:border-[#1E2E68]/50'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[13px] font-extrabold text-[#1E2E68]">
+                          {item.bookingCode}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                            item.isCheckedIn
+                              ? 'bg-[#16A34A]/10 text-[#16A34A]'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {item.isCheckedIn && <CheckCircle2 className="w-3 h-3" />}
+                          <span>
+                            {item.isCheckedIn ? 'Sudah Check-in' : 'Belum Check-in'}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="text-[12px] font-semibold text-slate-700 mt-1.5 break-words">
+                        {item.originCode} → {item.destinationCode} · {item.carriage}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 break-words">
+                        {item.departureDate} · {item.departureTime} · Kursi{' '}
+                        {item.seats.join(', ')}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+
+          <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-[0_2px_14px_rgba(30,46,104,0.03)]">
+            <h2 className="text-[15px] font-bold text-[#1E2E68]">
+              Ketentuan Check-in
+            </h2>
+            <ul className="mt-4 space-y-3.5">
+              <li className="flex items-start gap-2.5 min-w-0">
+                <Clock className="w-4 h-4 text-[#1E2E68] shrink-0 mt-0.5" />
+                <p className="text-[12px] text-slate-600 leading-relaxed min-w-0">
+                  Check-in online dibuka 24 jam sebelum keberangkatan dan
+                  ditutup 60 menit sebelum berangkat.
+                </p>
+              </li>
+              <li className="flex items-start gap-2.5 min-w-0">
+                <ShieldCheck className="w-4 h-4 text-[#1E2E68] shrink-0 mt-0.5" />
+                <p className="text-[12px] text-slate-600 leading-relaxed min-w-0">
+                  Bawa identitas resmi (KTP/SIM/Paspor) sesuai nama pemesan.
+                </p>
+              </li>
+              <li className="flex items-start gap-2.5 min-w-0">
+                <Luggage className="w-4 h-4 text-[#1E2E68] shrink-0 mt-0.5" />
+                <p className="text-[12px] text-slate-600 leading-relaxed min-w-0">
+                  Bagasi maksimal 20 kg per penumpang.
+                </p>
+              </li>
+            </ul>
+          </section>
+        </div>
       </div>
     </main>
   );
