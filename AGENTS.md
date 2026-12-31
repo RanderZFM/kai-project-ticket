@@ -51,15 +51,16 @@ Key source files (under `src/`):
 - `src/components/Layout.tsx` — `KaiLogo`, `Header`, `Stepper`, `Footer`, `ToastContainer`, `InfoModal`
 - `src/components/ScreenRoute.tsx` — Rute pemesanan awal: stasiun, tanggal, penumpang, CTA "Cari Kereta"
 - `src/components/ScreenSeats.tsx` — Pemilihan kursi dengan grid gerbong, total harga, continue to payment
-- `src/components/ScreenPayment.tsx` — Pilih metode pembayaran (Kartu, Transfer Bank, E-Wallet, QRIS, Minimarket)
+- `src/components/ScreenPayment.tsx` — Pilih metode pembayaran (Kartu, Transfer Bank, E-Wallet, QRIS, Minimarket); submit membuat/memperbarui pesanan `pending` (bukan langsung LUNAS)
 - `src/components/ScreenOrders.tsx` — Daftar pesanan dengan filter status, pencarian, aksi: batalkan, reschedule, check-in, E-Ticket
 - `src/components/ScreenCheckin.tsx` — Halaman Check-in: cari tiket via kode booking/NIK, konfirmasi ketentuan, E-Boarding Pass pakai `QrCodeSvg`, daftar tiket aktif
 - `src/components/AccountModal.tsx` — Modal profil Akun Saya (form tersimpan, statistik tiket, reset data demo dengan konfirmasi)
 - `src/components/QuickSearch.tsx` — Popover pencarian cepat kode booking dari navbar
-- `src/components/ScreenSuccess.tsx` — Halaman sukses pembayaran: E-Ticket, boarding QRIS, unduh PDF
+- `src/components/ScreenSuccess.tsx` — Halaman pembayaran 3 mode (`pending` Menunggu Pembayaran dengan countdown 15 menit, `active`/`completed` LUNAS dengan boarding QR, `cancelled` Kedaluwarsa); QR boarding hanya dirender saat lunas
 - `src/data/kaiData.ts` — Stasiun (GMR/CN/SMT/SBI), segment info, format Rupiah, kursi terisi, toggle seat
-- `src/data/bookingsData.ts` — `SavedBooking` interface, `localStorage` sync (`tiketkai_bookings_v1`), bookings seed
+- `src/data/bookingsData.ts` — `SavedBooking` interface (termasuk `paidAt?` opsional), `localStorage` sync (`tiketkai_bookings_v1`), bookings seed
 - `src/data/profileData.ts` — `UserProfile`, `localStorage` sync (`tiketkai_profile_v1`), default profil `Fathur Syarif`
+- `src/utils/paymentService.ts` — Guard transisi pembayaran (`PAYMENT_WINDOW_MS`, `isPaymentExpired`, `expirePendingBooking`, `verifyPaymentStatus`), sesi order aktif (`sessionStorage` `tiketkai_active_order_v1`), dan integration point gateway pembayaran
 
 ## Design Tokens KAI
 

@@ -35,6 +35,7 @@ export interface SavedBooking {
   cancelReason: string | null;
   refundAmount: number | null;
   createdAt: number;
+  paidAt?: number | null;
 }
 
 export const BOOKINGS_STORAGE_KEY = 'tiketkai_bookings_v1';

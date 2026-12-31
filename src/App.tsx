@@ -38,6 +38,15 @@ import {
   saveProfile,
 } from './data/profileData';
 import {
+  PaymentVerificationOutcome,
+  PAYMENT_WINDOW_MS,
+  expirePendingBooking,
+  isPaymentExpired,
+  loadActiveOrderId,
+  saveActiveOrderId,
+  verifyPaymentStatus,
+} from './utils/paymentService';
+import {
   Footer,
   Header,
   InfoModal,
@@ -54,12 +63,70 @@ import ScreenCheckin from './components/ScreenCheckin';
 import AccountModal from './components/AccountModal';
 import QuickSearch from './components/QuickSearch';
 
+const normalizePaymentMethod = (method: string): PaymentMethodName => {
+  if (method.startsWith('Transfer Bank')) return 'Transfer Bank';
+  if (method.startsWith('E-Wallet')) return 'E-Wallet';
+  if (method === 'QRIS') return 'QRIS';
+  if (method === 'Minimarket') return 'Minimarket';
+  return 'Kartu Debit / Kredit';
+};
+
+const buildBookingStateFromSaved = (
+  saved: SavedBooking,
+  targetStep: 1 | 3 | 4
+): BookingState => {
+  const originStation = STATIONS.find((s) => s.code === saved.originCode);
+  const destinationStation = STATIONS.find((s) => s.code === saved.destinationCode);
+  const dateStr = saved.departureDate.includes(',')
+    ? saved.departureDate.split(',')[1].trim()
+    : saved.departureDate;
+  const firstCarriage = (saved.carriage.split(',')[0].trim() || 'Gerbong 1') as CarriageName;
+  const validCarriage: CarriageName =
+    firstCarriage === 'Gerbong 1' ||
+    firstCarriage === 'Gerbong 2' ||
+    firstCarriage === 'Gerbong 3'
+      ? firstCarriage
+      : 'Gerbong 1';
+  const selectedSeats: SeatSelection[] = saved.seats.map((seatId) => ({
+    carriage: validCarriage,
+    seatId,
+  }));
+  const trxParts = saved.trxId.split('-');
+  const trxSuffix = trxParts[trxParts.length - 1] || '8842';
+
+  return {
+    step: targetStep,
+    origin: originStation?.label ?? `${saved.origin} (${saved.originCode})`,
+    destination:
+      destinationStation?.label ?? `${saved.destination} (${saved.destinationCode})`,
+    date: dateStr,
+    passengers: saved.passengers,
+    activeCarriage: validCarriage,
+    selectedSeats,
+    paymentMethod: normalizePaymentMethod(saved.paymentMethod),
+    bookingCode: saved.bookingCode,
+    transactionSuffix: trxSuffix,
+  };
+};
+
 export default function App() {
-  const [booking, setBooking] = useState<BookingState>(INITIAL_BOOKING_STATE);
+  const [bookings, setBookings] = useState<SavedBooking[]>(() => loadBookings());
+  const [activeBookingId, setActiveBookingId] = useState<string | null>(() => {
+    const storedId = loadActiveOrderId();
+    return storedId && bookings.some((item) => item.id === storedId)
+      ? storedId
+      : null;
+  });
+  const [booking, setBooking] = useState<BookingState>(() => {
+    const storedId = loadActiveOrderId();
+    const restored = storedId
+      ? bookings.find((item) => item.id === storedId)
+      : undefined;
+    return restored ? buildBookingStateFromSaved(restored, 4) : INITIAL_BOOKING_STATE;
+  });
   const [activeView, setActiveView] = useState<'booking' | 'orders' | 'checkin'>(
     'booking'
   );
-  const [bookings, setBookings] = useState<SavedBooking[]>(() => loadBookings());
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [accountOpen, setAccountOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -74,6 +141,13 @@ export default function App() {
     description: string;
   } | null>(null);
   const toastCounterRef = useRef(1);
+  const bookingsRef = useRef(bookings);
+  bookingsRef.current = bookings;
+  const expiredToastIdsRef = useRef<Set<string>>(new Set());
+
+  const activeSavedBooking = activeBookingId
+    ? bookings.find((item) => item.id === activeBookingId) ?? null
+    : null;
 
   useEffect(() => {
     saveBookings(bookings);
@@ -82,6 +156,12 @@ export default function App() {
   useEffect(() => {
     saveProfile(profile);
   }, [profile]);
+
+  useEffect(() => {
+    if (activeBookingId === null) saveActiveOrderId(null);
+    // Run once on mount to clean up stale session IDs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addToast = useCallback((message: string, submessage?: string) => {
     const id = toastCounterRef.current++;
@@ -98,6 +178,56 @@ export default function App() {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const setActiveOrder = useCallback((bookingId: string | null) => {
+    setActiveBookingId(bookingId);
+    saveActiveOrderId(bookingId);
+  }, []);
+
+  const expireActiveBooking = useCallback(
+    (bookingId: string, force: boolean, notify: boolean) => {
+      const target = bookingsRef.current.find((item) => item.id === bookingId);
+      if (!target || target.status !== 'pending') return;
+      if (!force && !isPaymentExpired(target, Date.now())) return;
+
+      setBookings((prev) =>
+        prev.map((item) =>
+          item.id === bookingId && item.status === 'pending'
+            ? expirePendingBooking(item, Date.now(), force)
+            : item
+        )
+      );
+
+      if (notify && !expiredToastIdsRef.current.has(bookingId)) {
+        expiredToastIdsRef.current.add(bookingId);
+        addToast('Waktu pembayaran telah habis.', 'Pesanan otomatis dibatalkan.');
+      }
+    },
+    [addToast]
+  );
+
+  const applyVerificationResult = useCallback(
+    (bookingId: string, result: ReturnType<typeof verifyPaymentStatus>) => {
+      if (result.outcome === 'paid' || result.outcome === 'expired') {
+        setBookings((prev) =>
+          prev.map((item) =>
+            item.id === bookingId && item.status === 'pending'
+              ? result.booking
+              : item
+          )
+        );
+      }
+
+      if (
+        result.outcome === 'expired' &&
+        !expiredToastIdsRef.current.has(bookingId)
+      ) {
+        expiredToastIdsRef.current.add(bookingId);
+        addToast('Waktu pembayaran telah habis.', 'Pesanan otomatis dibatalkan.');
+      }
+    },
+    [addToast]
+  );
 
   const handleChangeOrigin = (newOrigin: string) => {
     setBooking((prev) => {
@@ -213,25 +343,57 @@ export default function App() {
       return;
     }
 
+    const now = Date.now();
+
     if (resumingPendingBooking) {
-      const targetId = resumingPendingBooking.id;
+      const target = bookings.find((item) => item.id === resumingPendingBooking.id);
+      if (!target) {
+        setResumingPendingBooking(null);
+        handleResetToHome();
+        return;
+      }
+
+      if (isPaymentExpired(target, now)) {
+        const expired = expirePendingBooking(target, now);
+        setBookings((prev) =>
+          prev.map((item) => (item.id === target.id ? expired : item))
+        );
+        setResumingPendingBooking(null);
+        setActiveOrder(target.id);
+        setBooking(buildBookingStateFromSaved(expired, 4));
+        setActiveView('booking');
+        if (!expiredToastIdsRef.current.has(target.id)) {
+          expiredToastIdsRef.current.add(target.id);
+          addToast('Waktu pembayaran telah habis.', 'Pesanan otomatis dibatalkan.');
+        }
+        scrollToTop();
+        return;
+      }
+
+      if (target.status !== 'pending') {
+        setResumingPendingBooking(null);
+        setActiveOrder(target.id);
+        setBooking(buildBookingStateFromSaved(target, 4));
+        setActiveView('booking');
+        scrollToTop();
+        return;
+      }
+
+      // Resume dari "Ganti Metode Pembayaran": update record yang sama, kode & expiresAt tetap.
+      const updated: SavedBooking = {
+        ...target,
+        paymentMethod: booking.paymentMethod,
+      };
       setBookings((prev) =>
-        prev.map((item) =>
-          item.id === targetId
-            ? {
-                ...item,
-                status: 'active',
-                expiresAt: null,
-                paymentMethod: booking.paymentMethod,
-              }
-            : item
-        )
+        prev.map((item) => (item.id === target.id ? updated : item))
       );
       setResumingPendingBooking(null);
-      setBooking((prev) => ({ ...prev, step: 4 }));
+      setActiveOrder(target.id);
+      setBooking(buildBookingStateFromSaved(updated, 4));
+      setActiveView('booking');
       addToast(
-        'Pembayaran berhasil diverifikasi',
-        `Kode Booking Anda: ${booking.bookingCode}`
+        'Metode pembayaran diperbarui',
+        `Kode Booking Anda: ${updated.bookingCode}`
       );
       scrollToTop();
       return;
@@ -261,7 +423,7 @@ export default function App() {
       id: `bk-${nextCode.toLowerCase()}-${Date.now()}`,
       bookingCode: nextCode,
       trxId,
-      status: 'active',
+      status: 'pending',
       trainName: 'KA Anggrek',
       className: 'Eksekutif (AA)',
       origin: originStation?.name ?? booking.origin,
@@ -282,10 +444,11 @@ export default function App() {
       serviceFee,
       totalPrice,
       isCheckedIn: false,
-      expiresAt: null,
+      expiresAt: now + PAYMENT_WINDOW_MS,
       cancelReason: null,
       refundAmount: null,
-      createdAt: Date.now(),
+      paidAt: null,
+      createdAt: now,
     };
 
     setBookings((prev) =>
@@ -293,16 +456,18 @@ export default function App() {
         ? prev
         : [newSavedBooking, ...prev]
     );
-
+    setResumingPendingBooking(null);
+    setActiveOrder(newSavedBooking.id);
     setBooking((prev) => ({
       ...prev,
       bookingCode: nextCode,
       transactionSuffix: nextTrxSuffix,
       step: 4,
     }));
+    setActiveView('booking');
     addToast(
-      'Pembayaran berhasil diverifikasi',
-      `Kode Booking Anda: ${nextCode}`
+      'Pesanan berhasil dibuat',
+      `Selesaikan pembayaran sebelum waktu habis. Kode Booking: ${nextCode}`
     );
     scrollToTop();
   };
@@ -322,65 +487,76 @@ export default function App() {
   };
 
   const handleResetToHome = () => {
-    setBooking(INITIAL_BOOKING_STATE);
+    setActiveOrder(null);
     setResumingPendingBooking(null);
+    setBooking(INITIAL_BOOKING_STATE);
     setActiveView('booking');
     addToast('Kembali ke Beranda', 'Siap untuk pemesanan perjalanan berikutnya.');
     scrollToTop();
   };
 
-  const normalizePaymentMethod = (method: string): PaymentMethodName => {
-    if (method.startsWith('Transfer Bank')) return 'Transfer Bank';
-    if (method.startsWith('E-Wallet')) return 'E-Wallet';
-    if (method === 'QRIS') return 'QRIS';
-    if (method === 'Minimarket') return 'Minimarket';
-    return 'Kartu Debit / Kredit';
+  const handleChangePaymentMethod = () => {
+    if (!activeSavedBooking || activeSavedBooking.status !== 'pending') return;
+    if (isPaymentExpired(activeSavedBooking, Date.now())) {
+      expireActiveBooking(activeSavedBooking.id, false, true);
+      return;
+    }
+    setResumingPendingBooking({
+      id: activeSavedBooking.id,
+      expiresAt: activeSavedBooking.expiresAt,
+    });
+    setBooking(buildBookingStateFromSaved(activeSavedBooking, 3));
+    setActiveView('booking');
+    scrollToTop();
   };
 
-  const buildBookingStateFromSaved = (
-    saved: SavedBooking,
-    targetStep: 1 | 3 | 4
-  ): BookingState => {
-    const originStation = STATIONS.find((s) => s.code === saved.originCode);
-    const destinationStation = STATIONS.find((s) => s.code === saved.destinationCode);
-    const dateStr = saved.departureDate.includes(',')
-      ? saved.departureDate.split(',')[1].trim()
-      : saved.departureDate;
-    const firstCarriage = (saved.carriage.split(',')[0].trim() || 'Gerbong 1') as CarriageName;
-    const validCarriage: CarriageName =
-      firstCarriage === 'Gerbong 1' ||
-      firstCarriage === 'Gerbong 2' ||
-      firstCarriage === 'Gerbong 3'
-        ? firstCarriage
-        : 'Gerbong 1';
-    const selectedSeats: SeatSelection[] = saved.seats.map((seatId) => ({
-      carriage: validCarriage,
-      seatId,
-    }));
-    const trxParts = saved.trxId.split('-');
-    const trxSuffix = trxParts[trxParts.length - 1] || '8842';
+  const handleSimulatePaid = () => {
+    if (!activeSavedBooking) return;
+    const result = verifyPaymentStatus(activeSavedBooking, true, Date.now());
+    applyVerificationResult(activeSavedBooking.id, result);
+    if (result.outcome === 'paid') {
+      addToast(
+        'Pembayaran terverifikasi! E-Ticket telah terbit.',
+        `Kode Booking Anda: ${activeSavedBooking.bookingCode}`
+      );
+    }
+  };
 
-    return {
-      step: targetStep,
-      origin: originStation?.label ?? `${saved.origin} (${saved.originCode})`,
-      destination:
-        destinationStation?.label ?? `${saved.destination} (${saved.destinationCode})`,
-      date: dateStr,
-      passengers: saved.passengers,
-      activeCarriage: validCarriage,
-      selectedSeats,
-      paymentMethod: normalizePaymentMethod(saved.paymentMethod),
-      bookingCode: saved.bookingCode,
-      transactionSuffix: trxSuffix,
-    };
+  const handleSimulateExpire = () => {
+    if (!activeSavedBooking) return;
+    expireActiveBooking(activeSavedBooking.id, true, true);
+  };
+
+  const handleExpireDue = useCallback(
+    (bookingId: string) => {
+      expireActiveBooking(bookingId, false, true);
+    },
+    [expireActiveBooking]
+  );
+
+  const handleCheckActivePayment = (): PaymentVerificationOutcome => {
+    if (!activeSavedBooking) return 'unchanged';
+    const result = verifyPaymentStatus(activeSavedBooking, false, Date.now());
+    applyVerificationResult(activeSavedBooking.id, result);
+    return result.outcome;
+  };
+
+  const handlePayLater = () => {
+    setResumingPendingBooking(null);
+    setActiveOrder(null);
+    setActiveView('orders');
+    scrollToTop();
   };
 
   const handleOpenOrders = () => {
+    setResumingPendingBooking(null);
+    setActiveOrder(null);
     setActiveView('orders');
     scrollToTop();
   };
 
   const handleOpenCheckin = () => {
+    setActiveOrder(null);
     setResumingPendingBooking(null);
     setCheckinInitialCode('');
     setActiveView('checkin');
@@ -388,6 +564,7 @@ export default function App() {
   };
 
   const handleOpenCheckinWithCode = (code: string) => {
+    setActiveOrder(null);
     setResumingPendingBooking(null);
     setCheckinInitialCode(code);
     setActiveView('checkin');
@@ -395,6 +572,7 @@ export default function App() {
   };
 
   const handleGoToRouteSearch = () => {
+    setActiveOrder(null);
     setResumingPendingBooking(null);
     setBooking((prev) => ({ ...prev, step: 1 }));
     setActiveView('booking');
@@ -414,6 +592,8 @@ export default function App() {
     setProfile(DEFAULT_PROFILE);
     setBookings(createSeedBookings());
     setResumingPendingBooking(null);
+    setActiveOrder(null);
+    expiredToastIdsRef.current.clear();
     setBooking(INITIAL_BOOKING_STATE);
     setAccountOpen(false);
     setSearchOpen(false);
@@ -423,6 +603,7 @@ export default function App() {
   };
 
   const handleNavigateToStep1FromOrders = () => {
+    setActiveOrder(null);
     setResumingPendingBooking(null);
     setBooking((prev) => ({ ...prev, step: 1 }));
     setActiveView('booking');
@@ -455,6 +636,7 @@ export default function App() {
 
   const handleViewETicketFromOrders = (saved: SavedBooking) => {
     setResumingPendingBooking(null);
+    setActiveOrder(saved.id);
     setBooking(buildBookingStateFromSaved(saved, 4));
     setActiveView('booking');
     scrollToTop();
@@ -520,8 +702,24 @@ export default function App() {
   };
 
   const handleCompletePendingPayment = (saved: SavedBooking) => {
-    setResumingPendingBooking({ id: saved.id, expiresAt: saved.expiresAt });
-    setBooking(buildBookingStateFromSaved(saved, 3));
+    const now = Date.now();
+    const current = bookings.find((item) => item.id === saved.id) ?? saved;
+    let target = current;
+
+    if (current.status === 'pending' && isPaymentExpired(current, now)) {
+      target = expirePendingBooking(current, now);
+      setBookings((prev) =>
+        prev.map((item) => (item.id === current.id ? target : item))
+      );
+      if (!expiredToastIdsRef.current.has(current.id)) {
+        expiredToastIdsRef.current.add(current.id);
+        addToast('Waktu pembayaran telah habis.', 'Pesanan otomatis dibatalkan.');
+      }
+    }
+
+    setResumingPendingBooking(null);
+    setActiveOrder(target.id);
+    setBooking(buildBookingStateFromSaved(target, 4));
     setActiveView('booking');
     scrollToTop();
   };
@@ -531,13 +729,7 @@ export default function App() {
     setBookings((prev) =>
       prev.map((item) =>
         bookingIds.includes(item.id) && item.status === 'pending'
-          ? {
-              ...item,
-              status: 'cancelled',
-              expiresAt: null,
-              cancelReason: 'Batas waktu pembayaran habis',
-              refundAmount: 0,
-            }
+          ? expirePendingBooking(item, Date.now())
           : item
       )
     );
@@ -566,6 +758,8 @@ export default function App() {
   const handleRebookFromOrders = (originCode: string, destinationCode: string) => {
     const originStation = STATIONS.find((s) => s.code === originCode);
     const destinationStation = STATIONS.find((s) => s.code === destinationCode);
+    setActiveOrder(null);
+    setResumingPendingBooking(null);
     setBooking((prev) => ({
       ...prev,
       origin: originStation?.label ?? prev.origin,
@@ -577,6 +771,12 @@ export default function App() {
   };
 
   const handleBack = () => {
+    if (resumingPendingBooking && booking.step === 3) {
+      setResumingPendingBooking(null);
+      setBooking((prev) => ({ ...prev, step: 4 }));
+      scrollToTop();
+      return;
+    }
     setBooking((prev) => {
       if (prev.step === 2) return { ...prev, step: 1 };
       if (prev.step === 3) return { ...prev, step: 2 };
@@ -601,12 +801,22 @@ export default function App() {
   }, [isRescheduling, modalInfo]);
 
   const handleStepClick = (targetStep: 1 | 2 | 3) => {
+    if (resumingPendingBooking) return;
     setBooking((prev) => {
       if (prev.step === 4 || targetStep >= prev.step) return prev;
       return { ...prev, step: targetStep };
     });
     scrollToTop();
   };
+
+  const stepPaymentStatus =
+    booking.step === 4 && activeSavedBooking
+      ? activeSavedBooking.status === 'pending'
+        ? 'pending'
+        : activeSavedBooking.status === 'cancelled'
+        ? 'cancelled'
+        : 'active'
+      : undefined;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-[#1E2E68]">
@@ -616,12 +826,16 @@ export default function App() {
         onBack={booking.step === 2 || booking.step === 3 ? handleBack : undefined}
         onLogoClick={() => {
           if (activeView !== 'booking') {
+            setActiveOrder(null);
+            setResumingPendingBooking(null);
             setActiveView('booking');
             setBooking((prev) => ({ ...prev, step: 1 }));
             scrollToTop();
           } else if (booking.step === 4) {
             handleResetToHome();
           } else {
+            setActiveOrder(null);
+            setResumingPendingBooking(null);
             setBooking((prev) => ({ ...prev, step: 1 }));
             scrollToTop();
           }
@@ -633,7 +847,11 @@ export default function App() {
       />
 
       {activeView === 'booking' && (
-        <Stepper step={booking.step} onStepClick={handleStepClick} />
+        <Stepper
+          step={booking.step}
+          paymentStatus={stepPaymentStatus}
+          onStepClick={resumingPendingBooking ? undefined : handleStepClick}
+        />
       )}
 
       <div className="flex-1 flex flex-col">
@@ -714,8 +932,9 @@ export default function App() {
           />
         )}
 
-        {booking.step === 4 && (
+        {booking.step === 4 && activeSavedBooking && (
           <ScreenSuccess
+            savedBooking={activeSavedBooking}
             origin={booking.origin}
             destination={booking.destination}
             date={booking.date}
@@ -727,6 +946,20 @@ export default function App() {
             onCopyBookingCode={handleCopyBookingCode}
             onDownloadPdf={handleDownloadPdf}
             onBackToHome={handleResetToHome}
+            onNotify={addToast}
+            onCheckStatus={handleCheckActivePayment}
+            onSimulatePaid={handleSimulatePaid}
+            onSimulateExpire={handleSimulateExpire}
+            onExpireDue={handleExpireDue}
+            onGoToPaymentMethod={handleChangePaymentMethod}
+            onPayLater={handlePayLater}
+            onOpenCheckin={() => {
+              if (activeSavedBooking) {
+                handleOpenCheckinWithCode(activeSavedBooking.bookingCode);
+              }
+            }}
+            onOpenOrders={handleOpenOrders}
+            onRebookRoute={handleRebookFromOrders}
           />
         )}
           </>

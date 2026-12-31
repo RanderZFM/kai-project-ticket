@@ -159,10 +159,11 @@ export function Header({
 
 interface StepperProps {
   step: 1 | 2 | 3 | 4;
+  paymentStatus?: 'pending' | 'active' | 'cancelled';
   onStepClick?: (targetStep: 1 | 2 | 3) => void;
 }
 
-export function Stepper({ step, onStepClick }: StepperProps) {
+export function Stepper({ step, paymentStatus, onStepClick }: StepperProps) {
   const steps: Array<{ id: 1 | 2 | 3; label: string; doneLabel: string }> = [
     { id: 1, label: 'Pilih Rute', doneLabel: step === 4 ? '1 Pilih Rute' : 'Pilih Rute' },
     { id: 2, label: 'Pilih Kursi', doneLabel: step === 4 ? '2 Pilih Kursi' : 'Pilih Kursi' },
@@ -174,10 +175,71 @@ export function Stepper({ step, onStepClick }: StepperProps) {
       <div className="max-w-[1120px] mx-auto px-4 sm:px-8 py-4 flex items-center justify-center">
         <div className="flex items-center gap-3 sm:gap-5">
           {steps.map((item, idx) => {
-            const isCompleted = step > item.id || step === 4;
-            const isActive = step === item.id;
             const canNavigate =
               onStepClick && step !== 4 && item.id < step;
+            const isFinalStep = step === 4 && item.id === 3;
+            const pendingFinal = isFinalStep && paymentStatus === 'pending';
+            const failedFinal = isFinalStep && paymentStatus === 'cancelled';
+            const completedFinal =
+              step === 4
+                ? item.id < 3 || (item.id === 3 && !pendingFinal && !failedFinal)
+                : step > item.id;
+            const isActive = step !== 4 && step === item.id;
+
+            let circleClass = 'bg-white border border-slate-200 text-slate-400';
+            let labelClass = 'font-medium text-slate-400';
+            let content: React.ReactNode = item.id;
+
+            if (step === 4) {
+              if (item.id < 3) {
+                circleClass =
+                  paymentStatus === 'cancelled'
+                    ? 'bg-slate-300 text-white shadow-xs'
+                    : 'bg-[#1E2E68] text-white shadow-xs';
+                labelClass =
+                  paymentStatus === 'cancelled'
+                    ? 'font-semibold text-slate-500'
+                    : 'font-semibold text-[#1E2E68]';
+                content = <Check className="w-3.5 h-3.5 stroke-[2.6]" />;
+              } else if (pendingFinal) {
+                circleClass =
+                  'bg-amber-100 text-[#D97706] border border-amber-400 shadow-xs';
+                labelClass = 'font-bold text-[#D97706]';
+              } else if (failedFinal) {
+                circleClass = 'bg-[#DC2626] text-white shadow-xs';
+                labelClass = 'font-bold text-[#DC2626]';
+                content = <X className="w-3.5 h-3.5 stroke-[2.6]" />;
+              } else {
+                circleClass = 'bg-[#16A34A] text-white shadow-xs';
+                labelClass = 'font-bold text-[#1E2E68]';
+                content = <Check className="w-3.5 h-3.5 stroke-[2.6]" />;
+              }
+            } else if (completedFinal || isActive) {
+              circleClass = 'bg-[#1E2E68] text-white shadow-xs';
+              labelClass = isActive
+                ? 'font-bold text-[#1E2E68]'
+                : 'font-semibold text-[#1E2E68]';
+              content = completedFinal ? (
+                <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+              ) : (
+                item.id
+              );
+            }
+
+            const connectorClass =
+              step !== 4
+                ? step > item.id
+                  ? 'bg-[#1E2E68]/60'
+                  : 'bg-slate-200'
+                : paymentStatus === 'pending'
+                ? idx === 0
+                  ? 'bg-[#1E2E68]/60'
+                  : 'bg-amber-300'
+                : paymentStatus === 'cancelled'
+                ? idx === 0
+                  ? 'bg-slate-300'
+                  : 'bg-rose-300'
+                : 'bg-[#16A34A]/60';
 
             return (
               <React.Fragment key={item.id}>
@@ -190,36 +252,24 @@ export function Stepper({ step, onStepClick }: StepperProps) {
                   }`}
                 >
                   <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold transition-all ${
-                      isCompleted || isActive
-                        ? 'bg-[#1E2E68] text-white shadow-xs'
-                        : 'bg-white border border-slate-200 text-slate-400'
-                    }`}
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold transition-all ${circleClass}`}
                   >
-                    {isCompleted ? (
-                      <Check className="w-3.5 h-3.5 stroke-[2.6]" />
-                    ) : (
-                      item.id
-                    )}
+                    {content}
                   </span>
                   <span
-                    className={`text-[13px] transition-colors ${
-                      isActive
-                        ? 'font-bold text-[#1E2E68]'
-                        : isCompleted
-                        ? 'font-semibold text-[#1E2E68]'
-                        : 'font-medium text-slate-400'
-                    } ${canNavigate ? 'group-hover:text-[#F15A24]' : ''}`}
+                    className={`text-[13px] transition-colors ${labelClass} ${
+                      canNavigate ? 'group-hover:text-[#F15A24]' : ''
+                    }`}
                   >
-                    {isCompleted ? item.doneLabel : item.label}
+                    {step === 4 || item.id < step
+                      ? item.doneLabel
+                      : item.label}
                   </span>
                 </button>
 
                 {idx < steps.length - 1 && (
                   <div
-                    className={`w-10 sm:w-20 h-[1.5px] rounded-full transition-colors ${
-                      step > item.id ? 'bg-[#1E2E68]/60' : 'bg-slate-200'
-                    }`}
+                    className={`w-10 sm:w-20 h-[1.5px] rounded-full transition-colors ${connectorClass}`}
                   />
                 )}
               </React.Fragment>

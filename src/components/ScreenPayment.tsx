@@ -181,6 +181,8 @@ export default function ScreenPayment({
 
   const secondsLeft = Math.max(0, Math.floor((deadline - now) / 1000));
   const isTimeout = secondsLeft === 0;
+  const isResumingPending =
+    pendingExpiresAt !== null && pendingExpiresAt !== undefined;
   const timerLabel = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(
     secondsLeft % 60
   ).padStart(2, '0')}`;
@@ -227,7 +229,7 @@ export default function ScreenPayment({
           Satu langkah lagi menuju perjalanan Anda
         </h1>
         <p className="text-[13.5px] text-slate-500 mt-1">
-          Periksa detail pesanan, lalu pilih metode pembayaran yang Anda inginkan.
+          Periksa detail pesanan, lalu pilih metode pembayaran. Pesanan dibuat dengan status menunggu pembayaran.
         </p>
       </div>
 
@@ -700,7 +702,11 @@ export default function ScreenPayment({
           }`}
         >
           <Lock className="w-4 h-4" />
-          <span>Bayar Sekarang</span>
+          <span>
+            {isResumingPending
+              ? 'Simpan Metode & Lanjutkan Bayar'
+              : 'Buat Pesanan & Lanjutkan Bayar'}
+          </span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </section>
